@@ -169,6 +169,7 @@ body.hastab .scr-v{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .demob{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:0 0 10px;padding:10px 14px;border-radius:var(--r2);border:2px dashed var(--ok);background:none;color:var(--ink);font-size:13px;text-align:left}.demob em{font-style:normal;font-weight:700;color:var(--ok);white-space:nowrap}
 .pl-list{text-align:left;margin:4px 0 12px;padding-left:18px;font-size:14px;line-height:1.6}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.cell>*{pointer-events:none}
 </style>
 </head>
 <body>
@@ -751,14 +752,14 @@ $('tglSnd').onclick=()=>{snd=!snd;store.set('snd',snd);renderHome()};
 $('howBtn').onclick=()=>card(`<h2>규칙</h2><ul><li><b>숫자</b> = 그 가로줄/세로줄에서 풀어야 할 나사 개수</li><li><b>회색 점선 나사</b>는 용접. 절대 안 풀림</li><li>철판 모서리 숫자 = <b>그 판에 남길 나사 수</b></li><li><span class="tg d">0</span> 전부 풀기(다 풀면 판이 떨어짐) · <span class="tg h">1+</span> 하나 이상 남기기 · <span class="tg h">2</span> 정확히 2개 남기기</li><li><b>?</b> 숫자는 가려진 줄. 다른 단서로 추리</li><li>틀린 나사를 돌리면 나사산이 뭉개짐. 3번이면 다시</li><li>손가락으로 <b>쭉 그으면</b> 여러 개를 한 번에 풀거나 표시할 수 있어</li><li>찍지 않아도 숫자만으로 전부 풀리게 만들어져 있어</li></ul><button class="btn pri" id="ok">알겠어</button>`,{ok:()=>hide()});
 
 // ---- game ----
-let tAcc=0,tOn=0,hgK=-1,C,I,P,st,fell,strikes,hints,hcap=3,mode='un',busy=false;
+let tAcc=0,tOn=0,hgK=-1,C,I,P,st,fell,strikes,hints,hcap=3,mode='un',busy=false,wonF=false;
 function start(c,i){
   C=c;I=i;const L=c===-2?genEnd(i):c<0?getDaily(i):CH[c].list[i],n=L.n;
   P={n,sol:(typeof L.sol==='string'?L.sol.split(''):L.sol).map(Number),rows:L.rows,cols:L.cols,hr:L.hr||[],hc:L.hc||[],pof:new Array(n*n).fill(-1),plates:L.plates.map((p,x)=>({cells:p.c,drop:p.t==='d'||p.d===1,t:p.t||(p.d?'d':'h'),k:p.k,color:COLORS[x%COLORS.length]}))};
   P.plates.forEach((p,x)=>p.cells.forEach(k=>P.pof[k]=x));P.plates.forEach((p,x)=>{const used=new Set();p.cells.forEach(k=>{const i=k/n|0,j=k%n;[[1,0],[-1,0],[0,1],[0,-1]].forEach(([a,b])=>{const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=n||jj>=n)return;const q=P.pof[ii*n+jj];if(q>=0&&q!==x&&P.plates[q].ci!==undefined)used.add(P.plates[q].ci)})});let ci=(x*2)%COLORS.length;for(let t=0;t<COLORS.length&&used.has(ci);t++)ci=(ci+1)%COLORS.length;p.ci=ci;p.color=COLORS[ci]});
   st=P.sol.map(()=>'in');L.hint.forEach(k=>st[k]=P.sol[k]?'out':'weld');
   fell=new Set();P.plates.forEach((p,x)=>{if(p.drop&&p.cells.every(k=>st[k]==='out'))fell.add(x)});
-  strikes=0;hints=0;hcap=3;busy=false;setMode('un');tAcc=0;tOn=document.hidden?0:Date.now();
+  strikes=0;hints=0;hcap=3;busy=false;wonF=false;setMode('un');tAcc=0;tOn=document.hidden?0:Date.now();
   if(c>=0){last={c,i};store.set('last',last)}
   const d=c===-1?dayOf(i):today();$('gTitle').textContent=c===-2?`무한 공장 · ${i+1}번째`:c<0?(i?'지난 덮개':'오늘의 덮개'):`${CH[c].name.split(' · ')[0]} · ${i+1}번`;$('gSub').textContent=c===-2?`${n}×${n}${E.hell?' · 지옥':E.hard?' · 어려움':''}`:c<0?`${n}×${n} · ${String(d).slice(4,6)}월 ${String(d).slice(6)}일`:`${n}×${n} · ${CH[c].name.split(' · ')[1]}`;
   $('coach').innerHTML=c===-2?(L.plates.length?LEG:''):c<0?'매일 새로 나오는 판이야. '+LEG:(TUT[sKey(c,i)]||(c===0&&L.hint.length&&CH[0].list.findIndex(x=>x.hint.length)===i?'회색 점선 나사는 <b>용접</b>돼서 절대 안 풀려. 남기는 나사로 세면 돼.':(L.plates.length?LEG:'')));
@@ -814,16 +815,17 @@ async function hint(){
   if(P.sol[pickK])unscrew(pickK,el2);else{st[pickK]='weld';sfx.tick();draw()}
 }
 function win(){
-  busy=true;sfx.win();buzz(60);
+  if(wonF)return;wonF=true;busy=true;sfx.win();buzz(60);
   const s=Math.max(1,3-strikes-hints),key=C<0?'daily-'+dayOf(I):sKey(C,I),prev=C===-2?0:(stars[key]||0);
   let recTxt='';if(tOn){tAcc+=Date.now()-tOn;tOn=0}
   if(C===-2){const ek=eKey();E.cnt[ek]=(E.cnt[ek]||0)+1;const r=recOf(ek),t=tAcc,nb=!r.best||t<r.best;if(nb)r.best=t;r.sum+=t;r.n++;if(!strikes&&!hints){r.st++;r.bst=Math.max(r.bst,r.st)}else r.st=0;store.set('end',E);recTxt=partHtml(dropPart())+`<p class="rec">${fmtT(t)}${nb&&r.n>1?' <b>신기록!</b>':''} · 최단 ${fmtT(r.best)}</p><p class="sm">무실수 연속 ${r.st}${r.st&&r.st===r.bst&&r.st>1?' (최고)':''}</p>`}else if(s>prev){stars[key]=s;store.set('stars',stars)}
   setTimeout(()=>$('cover').classList.add('off'),450);
-  const nx=C===-2?{c:-2,i:E.cnt[eKey()]}:C<0?null:I+1<CH[C].list.length?{c:C,i:I+1}:(C+1<CH.length&&chOpen(C+1)?{c:C+1,i:0}:null);
+  const dNx=()=>{for(let o=1;o<=7;o++){const d=dayOf(o);if(!(C===-1&&o===I)&&!stars['daily-'+d]&&(DEMO||hasFull()||arcOpen.includes(d)))return{c:-1,i:o}}const n=nextLevel();return n&&n.c>=0&&chOpen(n.c)?n:null};
+  const nx=C===-2?{c:-2,i:E.cnt[eKey()]}:C<0?dNx():I+1<CH[C].list.length?{c:C,i:I+1}:(C+1<CH.length&&chOpen(C+1)?{c:C+1,i:0}:null);
   const first=!prev,k=C<0?0:cleared(C),m=C<0?0:CH[C].list.length;
   const sg=(C===-2?2:C<0?(first?3:0):(first?1:0))*(hasFull()?2:1);if(sg){scrap+=sg;store.set('scrap',scrap)}
   const pc=C<0?(C===-2?`${recTxt}<p class="sm">무한 공장 누적 ${Object.values(E.cnt).reduce((a,b)=>a+b,0)}판</p>`:''):`${pieceSvg(C,first?I:-1)}<p class="sm">${k===m?'<b style="color:var(--ok)">'+ART[C].name+' 완성</b> · 작업실 벽에 걸렸어':(first?'새 조각 획득 · ':'')+'조각 '+k+' / '+m}</p>`;
-  setTimeout(()=>card(`<h2>${C>=0&&k===m&&first?'그림 완성!':'분해 완료'}</h2><div class="stars">${'★'.repeat(s)}${'☆'.repeat(3-s)}</div>${pc}<p class="sm">${s===3?'실수 없이 깔끔하게!':'실수 없이 풀면 별 3개야.'}</p>${!nx&&C>=0&&I+1>=CH[C].list.length&&C+1<CH.length&&needFull(C+1)?`<button class="btn pri" id="up">다음 장은 정식판에서 →</button>`:''}${nx?`<button class="btn pri" id="nx">${C===-2?'다음 판 →':'다음 덮개 →'}</button>`:''}<button class="btn" id="lv">${C===-2?'설정 바꾸기':C<0?'홈으로':'레벨 목록'}</button>`,{up:()=>{hide();buyFull()},nx:()=>{hide();nx.c===-2?goEnd(nx.i):start(nx.c,nx.i)},lv:()=>{hide();show(backTo())}}),1400);
+  setTimeout(()=>card(`<h2>${C>=0&&k===m&&first?'그림 완성!':'분해 완료'}</h2><div class="stars">${'★'.repeat(s)}${'☆'.repeat(3-s)}</div>${pc}<p class="sm">${s===3?'실수 없이 깔끔하게!':'실수 없이 풀면 별 3개야.'}</p>${!nx&&C>=0&&I+1>=CH[C].list.length&&C+1<CH.length&&needFull(C+1)?`<button class="btn pri" id="up">다음 장은 정식판에서 →</button>`:''}${nx?`<button class="btn pri" id="nx">${C===-2?'다음 판 →':nx&&nx.c===-1?'다음 지난 덮개 →':C<0?'레벨 이어하기 →':'다음 덮개 →'}</button>`:''}<button class="btn" id="lv">${C===-2?'설정 바꾸기':C<0?'홈으로':'레벨 목록'}</button>`,{up:()=>{hide();buyFull()},nx:()=>{hide();nx.c===-2?goEnd(nx.i):start(nx.c,nx.i)},lv:()=>{hide();show(backTo())}}),1400);
 }
 function lose(){busy=true;if(C===-2){const r=recOf(eKey());r.st=0;store.set('end',E)}card(`<h2>나사산 3개 뭉개짐</h2><p class="sm">찍지 말고 숫자로만 따져봐. 확실한 줄(0이나 꽉 찬 줄)부터 보면 풀려.</p><button class="btn pri" id="re">다시 도전</button><button class="btn" id="lv">레벨 목록</button>`,{re:()=>{hide();start(C,I)},lv:()=>{hide();show(backTo())}})}
 function card(html,acts){$('card').innerHTML=html;for(const id in acts){const el=$(id);if(el)el.onclick=acts[id]}$('ov').classList.add('show')}
